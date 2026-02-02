@@ -7,7 +7,7 @@ import {
   getCart,
   removeFromCart,
   updateCart,
-} from "lib/shopify";
+} from "lib/sap-commerce";
 import { updateTag } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -97,10 +97,16 @@ export async function updateItemQuantity(
 
 export async function redirectToCheckout() {
   let cart = await getCart();
-  redirect(cart!.checkoutUrl);
+  // SAP Commerce checkout is handled in-app or via configured checkout URL
+  redirect(cart?.checkoutUrl || "/checkout");
 }
 
 export async function createCartAndSetCookie() {
   let cart = await createCart();
-  (await cookies()).set("cartId", cart.id!);
+  const cookieStore = await cookies();
+  // Store both cartId and cartGuid for SAP Commerce
+  if (cart.id) {
+    cookieStore.set("cartId", cart.id);
+    cookieStore.set("cartGuid", cart.id);
+  }
 }

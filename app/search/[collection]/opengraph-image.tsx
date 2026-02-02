@@ -1,12 +1,13 @@
 import OpengraphImage from "components/opengraph-image";
-import { getCollection } from "lib/shopify";
+import { getCollection } from "lib/sap-commerce";
 
 export default async function Image({
   params,
 }: {
-  params: { collection: string };
+  params: Promise<{ collection: string }>;
 }) {
-  const collection = await getCollection(params.collection);
+  const { collection: collectionSlug } = await params;
+  const collection = await getCollection(collectionSlug);
   const title = collection?.seo?.title || collection?.title;
 
   return await OpengraphImage({ title });

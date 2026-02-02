@@ -1,7 +1,8 @@
 import CartModal from "components/cart/modal";
+import OpenCart from "components/cart/open-cart";
 import LogoSquare from "components/logo-square";
-import { getMenu } from "lib/shopify";
-import { Menu } from "lib/shopify/types";
+import { getMenu } from "lib/sap-commerce";
+import { Menu } from "lib/sap-commerce/types";
 import Link from "next/link";
 import { Suspense } from "react";
 import MobileMenu from "./mobile-menu";
@@ -53,7 +54,9 @@ export async function Navbar() {
           </Suspense>
         </div>
         <div className="flex justify-end md:w-1/3">
-          <CartModal />
+          <Suspense fallback={<OpenCart />}>
+            <CartModal />
+          </Suspense>
         </div>
       </div>
     </nav>

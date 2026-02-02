@@ -1,7 +1,16 @@
-export interface ShopifyErrorLike {
-  status: number;
-  message: Error;
-  cause?: Error;
+/**
+ * SAP Commerce OCC API error structure
+ */
+export interface SapCommerceErrorLike {
+  errors?: Array<{
+    message: string;
+    reason?: string;
+    subject?: string;
+    subjectType?: string;
+    type: string;
+  }>;
+  status?: number;
+  message?: string;
 }
 
 export const isObject = (
@@ -12,20 +21,31 @@ export const isObject = (
   );
 };
 
-export const isShopifyError = (error: unknown): error is ShopifyErrorLike => {
+/**
+ * Check if an error is a SAP Commerce OCC API error
+ */
+export const isSapCommerceError = (error: unknown): error is SapCommerceErrorLike => {
   if (!isObject(error)) return false;
 
-  if (error instanceof Error) return true;
-
-  return findError(error);
-};
-
-function findError<T extends object>(error: T): boolean {
-  if (Object.prototype.toString.call(error) === "[object Error]") {
+  // Check for OCC error structure
+  if ('errors' in error && Array.isArray(error.errors)) {
     return true;
   }
 
-  const prototype = Object.getPrototypeOf(error) as T | null;
+  // Check for general error with message
+  if ('message' in error && typeof error.message === 'string') {
+    return true;
+  }
 
-  return prototype === null ? false : findError(prototype);
-}
+  return false;
+};
+
+/**
+ * Extract error message from SAP Commerce error
+ */
+export const getSapCommerceErrorMessage = (error: SapCommerceErrorLike): string => {
+  if (error.errors && error.errors.length > 0) {
+    return error.errors.map(e => e.message).join(', ');
+  }
+  return error.message || 'Unknown SAP Commerce error';
+};

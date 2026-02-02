@@ -48,4 +48,19 @@ export const TAGS = {
 
 export const HIDDEN_PRODUCT_TAG = "nextjs-frontend-hidden";
 export const DEFAULT_OPTION = "Default Title";
-export const SHOPIFY_GRAPHQL_API_ENDPOINT = "/api/2023-01/graphql.json";
+
+// SAP Commerce Cloud OCC API configuration
+export const SAP_OCC_API_VERSION = "v2";
+
+// SAP Commerce sort codes mapping
+export const SAP_SORT_CODES = {
+  RELEVANCE: "relevance",
+  BEST_SELLING: "topRated",
+  CREATED_AT: "name-asc",
+  PRICE_ASC: "price-asc",
+  PRICE_DESC: "price-desc",
+} as const;
+
+// SAP Commerce default field configurations
+export const SAP_PRODUCT_FIELDS = "FULL";
+export const SAP_CART_FIELDS = "FULL";

@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { ProductOption, ProductVariant } from "lib/shopify/types";
+import { ProductOption, ProductVariant } from "lib/sap-commerce/types";
 import { useRouter, useSearchParams } from "next/navigation";
 
 type Combination = {

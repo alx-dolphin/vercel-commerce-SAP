@@ -4,6 +4,7 @@
 /node_modules
 /.pnp
 .pnp.js
+.pnpm-store
 
 # testing
 /coverage
@@ -32,6 +33,10 @@ yarn-error.log*
 
 # vercel
 .vercel
+
+# agents
+.agents
+.claude
 
 # typescript
 *.tsbuildinfo
