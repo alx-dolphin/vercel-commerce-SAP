@@ -1,5 +1,5 @@
 import { GridTileImage } from "components/grid/tile";
-import { getCollectionProducts } from "lib/sap-commerce";
+import { getProducts } from "lib/sap-commerce";
 import type { Product } from "lib/sap-commerce/types";
 import Link from "next/link";
 
@@ -48,10 +48,10 @@ function ThreeItemGridItem({
 }
 
 export async function ThreeItemGrid() {
-  // Collections that start with `hidden-*` are hidden from the search page.
-  const homepageItems = await getCollectionProducts({
-    collection: "hidden-homepage-featured-items",
-  });
+  // Fetch featured products from SAP Commerce, sorted by price (premium items first)
+  const allProducts = await getProducts({ sortKey: "PRICE", reverse: true });
+  // Filter to only products with featured images
+  const homepageItems = allProducts.filter(p => p.featuredImage?.url);
 
   if (!homepageItems[0] || !homepageItems[1] || !homepageItems[2]) return null;
 

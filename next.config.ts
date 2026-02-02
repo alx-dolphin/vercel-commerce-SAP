@@ -7,6 +7,12 @@ const nextConfig: NextConfig = {
   },
   images: {
     formats: ["image/avif", "image/webp"],
+    localPatterns: [
+      {
+        // Allow any path and query string on media proxy route (SAP uses context parameter)
+        pathname: "/api/media/**",
+      },
+    ],
     remotePatterns: [
       {
         // SAP Commerce Cloud media server

@@ -44,6 +44,7 @@ const baseUrl = process.env.SAP_COMMERCE_BASE_URL
   : "";
 const occPrefix = process.env.SAP_COMMERCE_OCC_PREFIX || "/occ/v2/";
 const baseSiteId = process.env.SAP_COMMERCE_BASE_SITE_ID || "electronics-spa";
+const productCatalog = process.env.SAP_COMMERCE_PRODUCT_CATALOG || "apparelProductCatalog";
 const clientId = process.env.SAP_COMMERCE_CLIENT_ID || "";
 const clientSecret = process.env.SAP_COMMERCE_CLIENT_SECRET || "";
 const defaultCurrency = process.env.SAP_COMMERCE_DEFAULT_CURRENCY || "USD";
@@ -208,6 +209,13 @@ async function sapFetch<T>(
 // =============================================================================
 
 /**
+ * Strip HTML tags from a string (used for search result highlighting)
+ */
+function stripHtmlTags(str: string): string {
+  return str.replace(/<[^>]*>/g, "");
+}
+
+/**
  * Convert SAP Commerce price to our Money type
  */
 function reshapePrice(price: OccPrice | undefined): Money {
@@ -219,12 +227,25 @@ function reshapePrice(price: OccPrice | undefined): Money {
 
 /**
  * Convert SAP Commerce image to our Image type
+ * Uses the /api/media proxy to handle Cloudflare Access authentication
  */
 function reshapeImage(image: OccImage, productName: string = ""): Image {
-  // SAP Commerce may return relative URLs
-  const imageUrl = image.url.startsWith("http")
-    ? image.url
-    : `${baseUrl}${image.url}`;
+  // SAP Commerce returns relative URLs like /medias/...
+  // We proxy these through our API to handle Cloudflare Access headers
+  let imageUrl: string;
+  
+  if (image.url.startsWith("http")) {
+    // If it's a full URL, extract the path and proxy it
+    try {
+      const url = new URL(image.url);
+      imageUrl = `/api/media${url.pathname}${url.search}`;
+    } catch {
+      imageUrl = image.url;
+    }
+  } else {
+    // Relative URL - proxy through our API
+    imageUrl = `/api/media${image.url}`;
+  }
 
   return {
     url: imageUrl,
@@ -376,14 +397,17 @@ function reshapeProduct(
   const options = extractOptions(product);
   const priceRange = calculatePriceRange(variants);
 
+  // Strip HTML tags from name (SAP search adds highlight tags)
+  const cleanName = stripHtmlTags(product.name);
+
   return {
     id: product.code,
     handle: product.code.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
     availableForSale:
       product.purchasable !== false &&
       product.stock?.stockLevelStatus !== "outOfStock",
-    title: product.name,
-    description: product.summary || product.description || "",
+    title: cleanName,
+    description: stripHtmlTags(product.summary || product.description || ""),
     descriptionHtml: product.description || product.summary || "",
     options,
     priceRange,
@@ -671,10 +695,11 @@ export async function getCollection(
   }
 
   try {
-    const categoryId = handle.toUpperCase();
+    // SAP Commerce category IDs are lowercase
+    const categoryId = handle.toLowerCase();
 
     const category = await sapFetch<OccCategoryHierarchy>(
-      `/catalogs/${baseSiteId}ProductCatalog/Online/categories/${encodeURIComponent(categoryId)}?lang=${defaultLanguage}`,
+      `/catalogs/${productCatalog}/Online/categories/${encodeURIComponent(categoryId)}?lang=${defaultLanguage}`,
       { requiresAuth: false }
     );
 
@@ -708,13 +733,31 @@ export async function getCollectionProducts({
 
   try {
     const sort = mapSortKey(sortKey, reverse);
-    const categoryId = collection.toUpperCase();
+    // SAP Commerce category IDs are lowercase, remove hyphens for some categories
+    const categoryId = collection.toLowerCase();
+    const normalizedId = categoryId.replace(/-/g, ""); // t-shirts -> tshirts
 
-    // Search products filtered by category
-    const result = await sapFetch<OccProductSearchResult>(
+    // Try category facet first
+    let result = await sapFetch<OccProductSearchResult>(
       `/products/search?query=:${sort}:category:${encodeURIComponent(categoryId)}&fields=products(FULL),pagination&pageSize=100&lang=${defaultLanguage}&curr=${defaultCurrency}`,
       { requiresAuth: false }
     );
+
+    // If no results, try with normalized ID (without hyphens)
+    if (!result.products?.length && normalizedId !== categoryId) {
+      result = await sapFetch<OccProductSearchResult>(
+        `/products/search?query=:${sort}:category:${encodeURIComponent(normalizedId)}&fields=products(FULL),pagination&pageSize=100&lang=${defaultLanguage}&curr=${defaultCurrency}`,
+        { requiresAuth: false }
+      );
+    }
+
+    // If still no results, try collection facet (SAP uses both)
+    if (!result.products?.length) {
+      result = await sapFetch<OccProductSearchResult>(
+        `/products/search?query=:${sort}:collection:${encodeURIComponent(categoryId)}&fields=products(FULL),pagination&pageSize=100&lang=${defaultLanguage}&curr=${defaultCurrency}`,
+        { requiresAuth: false }
+      );
+    }
 
     return reshapeProducts(result.products || []);
   } catch (error) {
@@ -760,23 +803,27 @@ export async function getCollections(): Promise<Collection[]> {
     }>(`/catalogs?fields=FULL&lang=${defaultLanguage}`, { requiresAuth: false });
 
     const categories: Collection[] = [];
+    const seenIds = new Set<string>();
 
-    // Flatten category hierarchy
-    const flattenCategories = (cats: OccCategoryHierarchy[] = []) => {
+    // Extract categories with limited depth to avoid overwhelming sidebar
+    const extractCategories = (cats: OccCategoryHierarchy[] = [], depth = 0) => {
       for (const cat of cats) {
-        // Filter out hidden categories
-        if (!cat.id.toLowerCase().startsWith("hidden")) {
+        // Filter out hidden categories and duplicates
+        const catId = cat.id.toLowerCase();
+        if (!catId.startsWith("hidden") && !seenIds.has(catId)) {
+          seenIds.add(catId);
           categories.push(reshapeCategory(cat));
         }
-        if (cat.subcategories) {
-          flattenCategories(cat.subcategories);
+        // Only go one level deep for subcategories to keep list manageable
+        if (cat.subcategories && depth < 1) {
+          extractCategories(cat.subcategories, depth + 1);
         }
       }
     };
 
     for (const catalogItem of catalog.catalogs || []) {
       for (const version of catalogItem.catalogVersions || []) {
-        flattenCategories(version.categories);
+        extractCategories(version.categories);
       }
     }
 
@@ -963,31 +1010,67 @@ export async function getMenu(handle: string): Promise<Menu[]> {
 
     const menu: Menu[] = [];
 
-    const extractMenuItems = (node: OccNavigationNode) => {
-      if (node.title && node.entries?.length) {
-        // Get first entry as the link
+    // Extract category slug from navigation node UID
+    // e.g., "SnowNavigationNode" → "snow", "StreetWearNavigationNode" → "streetwear"
+    const extractCategoryFromUid = (uid: string | undefined): string | null => {
+      if (!uid) return null;
+      // Remove common suffixes like "NavigationNode", "NavNode", "Node"
+      const match = uid.match(/^(.+?)(?:Navigation)?(?:Nav)?Node$/i);
+      if (match && match[1]) {
+        // Convert CamelCase to lowercase
+        return match[1].replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase();
+      }
+      return uid.toLowerCase();
+    };
+
+    // Extract title from node - try title first, then name, then derive from UID
+    const extractTitle = (node: OccNavigationNode): string | null => {
+      if (node.title) return node.title;
+      if (node.name) return node.name;
+      // Derive from UID: "SnowNavigationNode" → "Snow"
+      if (!node.uid) return null;
+      const match = node.uid.match(/^(.+?)(?:Navigation)?(?:Nav)?Node$/i);
+      if (match && match[1]) {
+        // Add spaces before capitals and capitalize first letter
+        return match[1].replace(/([a-z])([A-Z])/g, '$1 $2');
+      }
+      return null;
+    };
+
+    const extractMenuItems = (node: OccNavigationNode, isTopLevel = false) => {
+      // For category navigation, extract from first-level children of root
+      if (node.entries?.length) {
         const entry = node.entries[0];
-        if (entry?.itemId) {
-          menu.push({
-            title: node.title,
-            path:
-              entry.itemSuperType === "Category"
-                ? `/search/${entry.itemId.toLowerCase()}`
-                : `/${entry.itemId.toLowerCase()}`,
-          });
+        const title = extractTitle(node);
+        
+        if (title && entry) {
+          // Check if entry has a direct URL
+          if (entry.url) {
+            menu.push({ title, path: entry.url });
+          } else {
+            // Derive category path from node UID
+            const category = extractCategoryFromUid(node.uid);
+            if (category) {
+              menu.push({
+                title,
+                path: `/search/${category}`,
+              });
+            }
+          }
         }
       }
 
-      // Process children
-      if (node.children) {
+      // Only process first-level children (don't go too deep)
+      if (isTopLevel && node.children) {
         for (const child of node.children) {
-          extractMenuItems(child);
+          extractMenuItems(child, false);
         }
       }
     };
 
     if (result.navigationNode) {
-      extractMenuItems(result.navigationNode);
+      // Start from root, process its children
+      extractMenuItems(result.navigationNode, true);
     }
 
     return menu;

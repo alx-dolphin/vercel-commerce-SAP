@@ -2,6 +2,12 @@ import clsx from "clsx";
 import Image from "next/image";
 import Label from "../label";
 
+// Check if image URL is from our SAP media proxy
+const isSapMediaUrl = (src: string | undefined): boolean => {
+  if (!src || typeof src !== "string") return false;
+  return src.startsWith("/api/media/");
+};
+
 export function GridTileImage({
   isInteractive = true,
   active,
@@ -17,6 +23,10 @@ export function GridTileImage({
     position?: "bottom" | "center";
   };
 } & React.ComponentProps<typeof Image>) {
+  // Use unoptimized for SAP media to bypass Next.js image optimization issues
+  const srcString = typeof props.src === "string" ? props.src : undefined;
+  const shouldSkipOptimization = isSapMediaUrl(srcString);
+
   return (
     <div
       className={clsx(
@@ -34,6 +44,7 @@ export function GridTileImage({
             "transition duration-300 ease-in-out group-hover:scale-105":
               isInteractive,
           })}
+          unoptimized={shouldSkipOptimization}
           {...props}
         />
       ) : null}

@@ -5,6 +5,12 @@ import { GridTileImage } from "components/grid/tile";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 
+// Check if image URL is from our SAP media proxy
+const isSapMediaUrl = (src: string | undefined): boolean => {
+  if (!src) return false;
+  return src.startsWith("/api/media/");
+};
+
 export function Gallery({
   images,
 }: {
@@ -40,6 +46,7 @@ export function Gallery({
             alt={images[imageIndex]?.altText as string}
             src={images[imageIndex]?.src as string}
             priority={true}
+            unoptimized={isSapMediaUrl(images[imageIndex]?.src)}
           />
         )}
 

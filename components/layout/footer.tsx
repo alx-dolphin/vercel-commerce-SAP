@@ -12,7 +12,7 @@ export default async function Footer() {
   // Opt into dynamic rendering for current date
   await connection();
 
-  const menu = await getMenu("next-js-frontend-footer-menu");
+  const menu = await getMenu("FooterNavigationComponent");
   const currentYear = new Date().getFullYear();
   const copyrightDate = 2023 + (currentYear > 2023 ? `-${currentYear}` : "");
   const skeleton =

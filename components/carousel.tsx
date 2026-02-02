@@ -1,12 +1,12 @@
-import { getCollectionProducts } from "lib/sap-commerce";
+import { getProducts } from "lib/sap-commerce";
 import Link from "next/link";
 import { GridTileImage } from "./grid/tile";
 
 export async function Carousel() {
-  // Collections that start with `hidden-*` are hidden from the search page.
-  const products = await getCollectionProducts({
-    collection: "hidden-homepage-carousel",
-  });
+  // Fetch carousel products from SAP Commerce, sorted by latest arrivals
+  const allProducts = await getProducts({ sortKey: "CREATED_AT", reverse: true });
+  // Filter to products with featured images and take different ones than hero grid
+  const products = allProducts.filter(p => p.featuredImage?.url).slice(0, 12);
 
   if (!products?.length) return null;
 

@@ -476,6 +476,7 @@ export type OccNavigationNode = {
   uid: string;
   uuid?: string;
   title?: string;
+  name?: string;
   entries?: OccNavigationEntry[];
   children?: OccNavigationNode[];
 };
@@ -484,6 +485,7 @@ export type OccNavigationEntry = {
   itemId?: string;
   itemSuperType?: string;
   itemType?: string;
+  url?: string;
 };
 
 export type OccCMSPage = {

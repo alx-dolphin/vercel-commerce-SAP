@@ -17,6 +17,12 @@ import { DeleteItemButton } from "./delete-item-button";
 import { EditItemQuantityButton } from "./edit-item-quantity-button";
 import OpenCart from "./open-cart";
 
+// Check if image URL is from our SAP media proxy
+const isSapMediaUrl = (src: string | undefined): boolean => {
+  if (!src) return false;
+  return src.startsWith("/api/media/");
+};
+
 type MerchandiseSearchParams = {
   [key: string]: string;
 };
@@ -142,6 +148,9 @@ export default function CartModal() {
                                     src={
                                       item.merchandise.product.featuredImage.url
                                     }
+                                    unoptimized={isSapMediaUrl(
+                                      item.merchandise.product.featuredImage.url
+                                    )}
                                   />
                                 </div>
                                 <Link
